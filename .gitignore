@@ -1,0 +1,26 @@
+# Generated runtime / client / user-specific assets
+/upstream/
+/compat-dev/
+/updates/
+/backups/
+/logs/
+/config/
+/archive/
+/sandbox/
+/work/
+/patches/
+*.asar
+*.asar.unpacked/
+*.exe
+*.dll
+*.zip
+*.log
+.env
+.env.*
+*.tmp
+*.bak
+*.pfx
+*.key
+__pycache__/
+node_modules/
+.DS_Store
