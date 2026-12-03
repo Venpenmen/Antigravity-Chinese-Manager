@@ -164,6 +164,8 @@ function ApplyRelease($release,$dir,$base,$clientState){
  $m=$clientState.Manifest
  if($clientState.Version -ne $client.Version -or (Hash $Asar) -ne $clientState.Sha){throw '安装前发现客户端或资源变化，已停止'}
  $confirmation=if($ApproveInstall){'INSTALL-'+$release.Tag}else{Read-Host ('即将把 '+$release.Tag+' 安装到 Antigravity '+$clientState.Version+'；输入 INSTALL-'+$release.Tag+' 确认')}
+ # Normalize only surrounding console whitespace; token comparison remains case-sensitive.
+ $confirmation=([string]$confirmation).Trim()
  if($confirmation -cne ('INSTALL-'+$release.Tag)){throw '未确认更新安装，未改动客户端'}
  if($base.Mode -eq 'host-updated-unregistered'){
   $original=(Read-Host ('确认新版 Antigravity '+$clientState.Version+' 的当前 ASAR 来自官方更新且未修改，请输入 ORIGINAL-'+$clientState.Version)).Trim()

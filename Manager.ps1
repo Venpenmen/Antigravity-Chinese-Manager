@@ -419,6 +419,10 @@ function RunMenuQuiet([string]$label,[scriptblock]$task){
   if($label -eq '语言切换'){Write-Host ('当前语言：'+(GetSummary).Language)}
   if($label -in @('语言切换','安装更新')){Write-Host '若资源已发生变化，请重新打开 Antigravity 验证界面。'}
  }catch{
+  # Stop the transcript before appending the failure detail; otherwise the
+  # transcript's exclusive file handle can make Add-Content fail and mask
+  # the original installation error.
+  if($transcriptStarted){Stop-Transcript|Out-Null;$transcriptStarted=$false}
   Add-Content -LiteralPath $path -Value $_.Exception.ToString() -Encoding UTF8
   throw ('{0}未完成：{1}；详细日志：{2}' -f $label,$_.Exception.Message,$path)
  }finally{

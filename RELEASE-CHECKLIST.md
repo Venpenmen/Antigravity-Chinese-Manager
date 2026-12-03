@@ -6,6 +6,8 @@
 - [x] Remote stable-tag query and source clone verified; v1.0.1 regression-tested Git stderr handling on a real v0.9.5 clone.
 - [x] v1.0.2 isolated install smoke test: Antigravity 2.37.0 + ACV v0.9.5, `app.asar.unpacked` sidecar copied, 1204 original files verified, zh-CN enabled, official client ASAR unchanged.
 - [x] Menu install confirmation remains interactive and visible under transcript logging; input round-trip tested.
+- [x] v1.0.3 confirmation tokens trim surrounding whitespace while retaining case-sensitive comparison.
+- [x] Transcript is stopped before failure details are appended to its log; regression test confirms the log is unlocked after failure.
 - [x] Antigravity 2.36.0 + upstream v0.9.3 full isolated installation and Chinese enable with complete ASAR sidecar and final patched-hash check.
 - [x] PowerShell syntax and real client's unchanged hash checked.
 - [ ] Full fresh-machine installation and UI smoke test by an independent user.
