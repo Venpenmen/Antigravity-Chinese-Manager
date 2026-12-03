@@ -114,6 +114,7 @@ function StageRelease($release,$base,[bool]$persist){
   $testState=Join-Path $sandbox 'state'
   $oldState=$env:AG_METER_STATE_DIR
   $oldAppData=$env:APPDATA
+  $oldTestMode=$env:AG_METER_TEST_MODE
   try{
    New-Item -ItemType Directory -Path (Split-Path $testAsar -Parent) -Force|Out-Null
    New-Item -ItemType Directory -Path $testState -Force|Out-Null
@@ -132,6 +133,7 @@ function StageRelease($release,$base,[bool]$persist){
    if((Hash $testAsar) -ne $base.Sha){throw '隔离原始文件校验失败'}
    $env:AG_METER_STATE_DIR=$testState
    $env:APPDATA=Join-Path $sandbox 'appdata'
+   $env:AG_METER_TEST_MODE='1'
    New-Item -ItemType Directory -Path $env:APPDATA -Force|Out-Null
    SafeCommand node @('cli.js','check','--path',$testAsar) $dir | Out-Null
    SafeCommand node @('cli.js','install','--path',$testAsar,'--disk-only') $dir | Out-Null
@@ -148,6 +150,7 @@ function StageRelease($release,$base,[bool]$persist){
   }finally{
    $env:AG_METER_STATE_DIR=$oldState
    $env:APPDATA=$oldAppData
+   $env:AG_METER_TEST_MODE=$oldTestMode
    Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
   }
   return $dir

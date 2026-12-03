@@ -398,9 +398,19 @@ function RunMenuLanguage(){
 }
 function RunMenuQuiet([string]$label,[scriptblock]$task){
  $path=Join-Path $LogDir ('menu-'+$label+'-'+(Get-Date -Format 'yyyyMMdd-HHmmss-fff')+'.log')
+ $transcriptStarted=$false
  try{
-  & $task *>&1|Out-File -LiteralPath $path -Encoding UTF8
-  $details=Get-Content -LiteralPath $path -Raw -Encoding UTF8
+  if($label -eq '安装更新'){
+   # Installation has explicit Read-Host confirmations. Do not redirect its
+   # streams into a file: that hides the prompts and leaves the user unable
+   # to provide the required approval. Transcript preserves visible I/O.
+   Start-Transcript -LiteralPath $path -Force|Out-Null
+   $transcriptStarted=$true
+   & $task
+  }else{
+   & $task *>&1|Out-File -LiteralPath $path -Encoding UTF8
+  }
+  $details=if(Test-Path -LiteralPath $path){Get-Content -LiteralPath $path -Raw -Encoding UTF8}else{''}
   if($label -eq '安装更新' -and $details -match '当前已是最新稳定版本|不需要安装更新'){
    Write-Host '当前已安装最新稳定版，无需更新。' -ForegroundColor Green
    return
@@ -411,6 +421,8 @@ function RunMenuQuiet([string]$label,[scriptblock]$task){
  }catch{
   Add-Content -LiteralPath $path -Value $_.Exception.ToString() -Encoding UTF8
   throw ('{0}未完成：{1}；详细日志：{2}' -f $label,$_.Exception.Message,$path)
+ }finally{
+  if($transcriptStarted){Stop-Transcript|Out-Null}
  }
 }
 function Execute([string]$a){
