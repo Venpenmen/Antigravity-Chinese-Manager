@@ -14,7 +14,26 @@ $UpdatesDir=Join-Path $Root 'updates'
 function Hash([string]$p){(Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()}
 function SafeCommand([string]$file,[string[]]$arguments,[string]$cwd){
  Push-Location $cwd
- try{& $file @arguments; if($LASTEXITCODE -ne 0){throw ("Command failed ({0}): {1} {2}" -f $LASTEXITCODE,$file,($arguments -join ' '))}}finally{Pop-Location}
+ try{
+  # Git writes normal progress such as "Cloning into ..." to stderr.
+  # With ErrorActionPreference=Stop, PowerShell can promote that stderr
+  # record to a terminating error even when the native process exits 0.
+  # Merge stderr into captured output and decide success only by exit code.
+  $previousErrorActionPreference=$ErrorActionPreference
+  try{
+   # Windows PowerShell may still promote native stderr records before 2>&1
+   # can merge them. Temporarily keep them non-terminating; exit code remains
+   # the sole success/failure signal for the native command.
+   $ErrorActionPreference='Continue'
+   $nativeOutput=@(& $file @arguments 2>&1)
+   $exitCode=$LASTEXITCODE
+  }finally{$ErrorActionPreference=$previousErrorActionPreference}
+  if($exitCode -ne 0){
+   $detail=($nativeOutput|Out-String).Trim()
+   throw ("Command failed ({0}): {1} {2}`n{3}" -f $exitCode,$file,($arguments -join ' '),$detail)
+  }
+  return $nativeOutput
+ }finally{Pop-Location}
 }
 function GetReleaseInfo {
  $raw=@(& git ls-remote --tags $Origin 'refs/tags/v*')
