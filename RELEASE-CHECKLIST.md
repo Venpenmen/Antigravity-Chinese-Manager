@@ -8,6 +8,7 @@
 - [x] Menu install confirmation remains interactive and visible under transcript logging; input round-trip tested.
 - [x] v1.0.3 confirmation tokens trim surrounding whitespace while retaining case-sensitive comparison.
 - [x] Transcript is stopped before failure details are appended to its log; regression test confirms the log is unlocked after failure.
+- [x] v1.0.4: installed update source under `updates\\...` can resolve the internal `release` candidate without ValidateSet failure; runtime `-Action Status -Candidate installed` smoke test passes.
 - [x] Antigravity 2.36.0 + upstream v0.9.3 full isolated installation and Chinese enable with complete ASAR sidecar and final patched-hash check.
 - [x] PowerShell syntax and real client's unchanged hash checked.
 - [ ] Full fresh-machine installation and UI smoke test by an independent user.

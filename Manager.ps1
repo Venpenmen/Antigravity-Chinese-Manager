@@ -1,7 +1,7 @@
 ﻿param(
  [ValidateSet('Menu','Status','Modules','Check','Backup','Verify','Install','InstallUpdate','Chinese','English','Restore','Update','Recover','Emergency')]
  [string]$Action='Menu',
- [ValidateSet('installed','upstream','compat')][string]$Candidate='installed'
+ [ValidateSet('installed','upstream','compat','release')][string]$Candidate='installed'
 )
 $ErrorActionPreference='Stop'
 $Root=$PSScriptRoot
