@@ -11,6 +11,7 @@ $Asar=Join-Path $ClientDir 'resources\app.asar'
 $StateDir=if($env:AG_METER_STATE_DIR){$env:AG_METER_STATE_DIR}else{Join-Path $env:LOCALAPPDATA 'AntigravityContextMeter'}
 $InstallManifest=Join-Path $StateDir 'installation.json'
 $UpdatesDir=Join-Path $Root 'updates'
+. (Join-Path $PSScriptRoot 'Network-Git.ps1')
 function Hash([string]$p){(Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()}
 function SafeCommand([string]$file,[string[]]$arguments,[string]$cwd){
  Push-Location $cwd
@@ -36,8 +37,12 @@ function SafeCommand([string]$file,[string[]]$arguments,[string]$cwd){
  }finally{Pop-Location}
 }
 function GetReleaseInfo {
- $raw=@(& git ls-remote --tags $Origin 'refs/tags/v*')
- if($LASTEXITCODE -ne 0){throw '无法获取 GitHub Tags，拒绝假设存在更新'}
+ try{
+  $raw=@(Invoke-ACVGit @('ls-remote','--tags',$Origin,'refs/tags/v*') $Root 'tags')
+ }catch{
+  Write-Host 'Git 标签查询暂不可用，尝试官方 GitHub API。'
+  try{return Get-ACVApiTags}catch{throw ('无法验证 GitHub 稳定版标签：'+$_.Exception.Message)}
+ }
  $tags=@{}
  foreach($line in $raw){
   if($line -notmatch '^([0-9a-f]{40})\s+refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)(\^\{\})?$'){continue}
@@ -82,15 +87,24 @@ function GetCleanBase($clientState){
 }
 function VerifySource($dir,$tag,$commit){
  if(!(Test-Path (Join-Path $dir 'cli.js'))){throw '更新候选缺少 CLI'}
- $origin=(& git -C $dir remote get-url origin|Out-String).Trim()
- $head=(& git -C $dir rev-parse HEAD|Out-String).Trim()
- $dirty=@(& git -C $dir status --porcelain|Where-Object{$_ -ne '?? validation.json'})
- if($origin -ne $Origin -or $head -ne $commit -or $dirty.Count -gt 0){throw '源码来源、提交或清洁状态与远端版本不一致'}
+ if(Test-Path (Join-Path $dir '.git')){
+  $origin=(& git -C $dir remote get-url origin|Out-String).Trim()
+  $head=(& git -C $dir rev-parse HEAD|Out-String).Trim()
+  $dirty=@(& git -C $dir status --porcelain|Where-Object{$_ -ne '?? validation.json'})
+  if($origin -ne $Origin -or $head -ne $commit -or $dirty.Count -gt 0){throw '源码来源、提交或清洁状态与远端版本不一致'}
+ }else{
+  $proofPath=Join-Path $dir 'source-provenance.json'
+  $treePath=Join-Path $dir 'source-tree.json'
+  if(!(Test-Path $proofPath) -or !(Test-Path $treePath)){throw '缺少 Git 记录与已验证的 GitHub 源码证明'}
+  $proof=Get-Content $proofPath -Raw -Encoding UTF8|ConvertFrom-Json
+  if($proof.origin -ne $Origin -or $proof.tag -ne $tag -or $proof.commit -ne $commit -or $proof.method -ne 'github-archive-verified-git-blobs'){throw '源码来源证明不匹配'}
+  $tree=Get-Content $treePath -Raw -Encoding UTF8|ConvertFrom-Json
+  Assert-ACVTree $dir $tree
+ }
  $pkg=Get-Content (Join-Path $dir 'package.json') -Raw -Encoding UTF8|ConvertFrom-Json
  if($pkg.version -ne $tag.Substring(1)){throw '代码版本与稳定标签不一致'}
- foreach($name in @('README.md','AGENTS.md','install.js','asar-engine.js','modules-config.js')){
-  if(!(Test-Path (Join-Path $dir $name))){throw ('发布源码缺少必要文件：'+$name)}
- }
+ # Validate the public CLI, not the upstream internal folder layout.
+ SafeCommand node @('--check','cli.js') $dir |Out-Null
 }
 function StageRelease($release,$base,[bool]$persist){
  $dir=if($persist){Join-Path $UpdatesDir ($release.Tag+'-'+$release.Commit.Substring(0,12))}else{Join-Path $env:TEMP ('acv-update-smoke-'+[guid]::NewGuid().ToString('N'))}
@@ -106,14 +120,25 @@ function StageRelease($release,$base,[bool]$persist){
  if(!(Test-Path $parent)){New-Item -ItemType Directory -Path $parent -Force|Out-Null}
  $cloneCreated=$false
  try{
-  SafeCommand git @('clone','--depth','1','--branch',$release.Tag,'--single-branch','--no-tags',$Origin,$dir) $Root | Out-Null
-  $cloneCreated=$true
+  try{
+   Invoke-ACVGit @('clone','--depth','1','--branch',$release.Tag,'--single-branch','--no-tags',$Origin,$dir) $Root 'clone' $dir|Out-Null
+   $cloneCreated=$true
+  }catch{
+   Write-Host 'Git 克隆未成功，尝试 GitHub 官方源码归档及逐文件 Git 哈希校验。'
+   Import-ACVVerifiedArchive $release.Commit $release.Tag $dir
+   $cloneCreated=$true
+  }
   VerifySource $dir $release.Tag $release.Commit
   $sandbox=Join-Path $env:TEMP ('acv-vfy-'+[guid]::NewGuid().ToString('N').Substring(0,8))
   $testAsar=Join-Path $sandbox 'resources\app.asar'
   $testState=Join-Path $sandbox 'state'
   $oldState=$env:AG_METER_STATE_DIR
   $oldAppData=$env:APPDATA
+  $oldLocalAppData=$env:LOCALAPPDATA
+  $oldHome=$env:HOME
+  $oldUserProfile=$env:USERPROFILE
+  $oldHomeDrive=$env:HOMEDRIVE
+  $oldHomePath=$env:HOMEPATH
   $oldTestMode=$env:AG_METER_TEST_MODE
   try{
    New-Item -ItemType Directory -Path (Split-Path $testAsar -Parent) -Force|Out-Null
@@ -133,8 +158,15 @@ function StageRelease($release,$base,[bool]$persist){
    if((Hash $testAsar) -ne $base.Sha){throw '隔离原始文件校验失败'}
    $env:AG_METER_STATE_DIR=$testState
    $env:APPDATA=Join-Path $sandbox 'appdata'
+   $env:LOCALAPPDATA=Join-Path $sandbox 'localappdata'
+   $env:USERPROFILE=Join-Path $sandbox 'userprofile'
+   $env:HOME=$env:USERPROFILE
+   $env:HOMEDRIVE=[IO.Path]::GetPathRoot($env:USERPROFILE).TrimEnd([char]92)
+   $env:HOMEPATH=$env:USERPROFILE.Substring($env:HOMEDRIVE.Length)
    $env:AG_METER_TEST_MODE='1'
-   New-Item -ItemType Directory -Path $env:APPDATA -Force|Out-Null
+   foreach($folder in @($env:APPDATA,$env:LOCALAPPDATA,$env:USERPROFILE)){
+    New-Item -ItemType Directory -Path $folder -Force|Out-Null
+   }
    SafeCommand node @('cli.js','check','--path',$testAsar) $dir | Out-Null
    SafeCommand node @('cli.js','install','--path',$testAsar,'--disk-only') $dir | Out-Null
    SafeCommand node @('cli.js','chinese:enable','--path',$testAsar) $dir | Out-Null
@@ -150,6 +182,11 @@ function StageRelease($release,$base,[bool]$persist){
   }finally{
    $env:AG_METER_STATE_DIR=$oldState
    $env:APPDATA=$oldAppData
+   $env:LOCALAPPDATA=$oldLocalAppData
+   $env:HOME=$oldHome
+   $env:USERPROFILE=$oldUserProfile
+   $env:HOMEDRIVE=$oldHomeDrive
+   $env:HOMEPATH=$oldHomePath
    $env:AG_METER_TEST_MODE=$oldTestMode
    Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
   }

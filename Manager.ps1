@@ -54,6 +54,18 @@ function HostVersion(){if(!(Test-Path -LiteralPath $ClientExe)){throw '未找到
 function EnsureResources(){if(!(Test-Path -LiteralPath $ClientAsar)){throw '未找到 Antigravity app.asar'};if(!(Test-Path -LiteralPath (Join-Path $Upstream 'cli.js'))){throw '未找到锁定的上游源码'}}
 function PLog([string]$message){$line=('{0} {1}' -f (Get-Date -Format o),$message);Add-Content -LiteralPath (Join-Path $LogDir 'manager.log') -Value $line -Encoding UTF8;Write-Host $message}
 function RepoCheck(){
+ if($Candidate -eq 'release' -and !(Test-Path (Join-Path $Upstream '.git'))){
+  $proofPath=Join-Path $Upstream 'source-provenance.json'
+  $treePath=Join-Path $Upstream 'source-tree.json'
+  if(!(Test-Path $proofPath) -or !(Test-Path $treePath)){throw '当前候选缺少 Git 仓库和 GitHub 校验记录'}
+  $proof=Get-Content $proofPath -Raw -Encoding UTF8|ConvertFrom-Json
+  if($proof.origin -ne 'https://github.com/elviscjn-cjn/antigravity-context-viewer.git' -or
+     $proof.commit -ne $ExpectedCommit -or $proof.tag -ne $ExpectedTag -or
+     $proof.method -ne 'github-archive-verified-git-blobs'){throw '源码来源证明不匹配'}
+  . (Join-Path $Root 'scripts\Network-Git.ps1')
+  Assert-ACVTree $Upstream (Get-Content $treePath -Raw -Encoding UTF8|ConvertFrom-Json)
+  return
+ }
  $origin=(& git -C $Upstream remote get-url origin 2>$null|Out-String).Trim()
  $commit=(& git -C $Upstream rev-parse HEAD 2>$null|Out-String).Trim()
  if($LASTEXITCODE -ne 0 -or $origin -ne 'https://github.com/elviscjn-cjn/antigravity-context-viewer.git' -or $commit -ne $ExpectedCommit){throw ('源码来源或提交不匹配。origin={0}; HEAD={1}' -f $origin,$commit)}
